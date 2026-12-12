@@ -87,10 +87,16 @@ export function useLaunchTitleBgm(active: boolean, opening = false, muted = fals
         return 'blocked';
       }
       audio.loop = false;
+      // すでに 0.00s から鳴り始めている（OPの途中でスキップした／OP → タイトルへ移った等）ときは、
+      // 巻き戻さずそのまま続ける。ここで頭に戻すと、スキップした瞬間にBGMが最初から鳴り直してしまう。
+      if (startedFromZeroRef.current) {
+        unlockTitleBgm(audio, vol);
+        if (audio.paused && !audio.ended) void audio.play().catch(() => undefined);
+        setNeedsSoundGesture(false);
+        return 'started';
+      }
       try {
-        if (!startedFromZeroRef.current || audio.currentTime > 0.08) {
-          audio.currentTime = 0;
-        }
+        audio.currentTime = 0;
       } catch {
         /* ignore before metadata */
       }

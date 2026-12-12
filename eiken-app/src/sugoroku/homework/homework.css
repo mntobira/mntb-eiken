@@ -2,26 +2,34 @@
  * ===================================================================
  * 生徒ホーム最上部「今日の宿題」カード（マナトビ純正 UI/UX 対応）
  * ===================================================================
- *
- * ■ 設計ルール（tokens.css / system.css / motion.css 準拠）
- *   ・ホーム最上部（ヘッダー直下、とびら君ステージより上）にピン留め表示
- *   ・ブランド色は「扉の青（--mt-brand）」と「扉のオレンジ（--mt-accent）」に統一
- *   ・文字サイズは最小 12px 以上、操作タップ領域は 44px 以上を確保
- *   ・スマホ（360px幅）／iPad／PCすべてで横はみ出しゼロ（min-width:0 / overflow-wrap:anywhere）
+ * 2026-12-11 UI刷新
+ *   ・★枠からのはみ出しを修正★ ホームは縦flexで高さが足りないと子が縮む。カードが縮むと
+ *     中身（リング・ボタン）が枠の外へ出ていたので、カードは縮めない（flex-shrink: 0）。
+ *     足りない高さはホーム側でスクロールさせる（:has で宿題カードがあるときだけ）。
+ *   ・状態（進行中／締切超過／本日クリア／全問達成）ごとに、上端の色タブ・リング・バー・ボタンの色を切り替える。
+ *   ・「今日の目安」「締切」は折り返しで崩れない2マス表示に。
+ *   ・主ボタンは大きく、相談ボタンは副ボタンに（幅が狭いときは短い文言）。
+ *   ・文字は 12px 以上、押せる所は 44px 以上、横はみ出しゼロ（min-width:0 / overflow-wrap:anywhere）。
  */
 
 .sgr-homework {
+  --sgr-accent: var(--mt-brand, #2458a6);
+  --sgr-accent-2: #3b76c8;
+  --sgr-soft: #eef4fc;
+  --sgr-edge: #d5e1ee;
+  --sgr-lift: #c9d9ec;
   position: relative;
   z-index: 6;
+  flex-shrink: 0;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  margin: 0 0 10px;
-  padding: 13px 15px 12px;
-  border: 1.5px solid var(--mt-line, #e3d9c8);
+  gap: 10px;
+  margin: 0 0 4px;
+  padding: 16px 14px 14px;
+  border: 1.5px solid var(--sgr-edge);
   border-radius: var(--mt-r-lg, 22px);
-  background: linear-gradient(180deg, #ffffff 0%, #f7fafd 100%);
-  box-shadow: 0 3px 0 #d5e1ee, var(--mt-shadow-1, 0 2px 6px rgba(28, 42, 57, 0.06));
+  background: linear-gradient(180deg, #ffffff 0%, #fbfdff 100%);
+  box-shadow: 0 4px 0 var(--sgr-lift), 0 10px 22px rgba(28, 42, 57, 0.07);
   color: var(--mt-ink, #1c2a39);
   font-family: var(--mt-font-body, sans-serif);
   text-align: left;
@@ -30,25 +38,63 @@
   box-sizing: border-box;
 }
 
-.sgr-homework[data-status='done'],
-.sgr-homework[data-status='on_track'] {
-  border-color: #bfe0cf;
-  background: linear-gradient(180deg, #ffffff 0%, #f4fbf7 100%);
-  box-shadow: 0 3px 0 #c6e2d3, var(--mt-shadow-1);
+/* 上端の色タブ（状態が一目でわかる） */
+.sgr-homework::before {
+  content: '';
+  position: absolute;
+  top: -1.5px;
+  left: 18px;
+  right: 18px;
+  height: 4px;
+  border-radius: 0 0 6px 6px;
+  background: linear-gradient(90deg, var(--sgr-accent-2), var(--sgr-accent));
+  pointer-events: none;
 }
 
-.sgr-homework[data-status='late'],
-.sgr-homework[data-status='behind'] {
-  border-color: #f0cfa4;
-  background: linear-gradient(180deg, #ffffff 0%, #fff9f0 100%);
-  box-shadow: 0 3px 0 #e6d3b8, var(--mt-shadow-1);
+.sgr-homework[data-state='cleared'],
+.sgr-homework[data-state='done'] {
+  --sgr-accent: var(--mt-done, #1f7a4d);
+  --sgr-accent-2: #32a068;
+  --sgr-soft: #eef8f2;
+  --sgr-edge: #c3e2d1;
+  --sgr-lift: #b9dcc9;
+  background: linear-gradient(180deg, #ffffff 0%, #f8fcf9 100%);
+}
+
+.sgr-homework[data-state='overdue'] {
+  --sgr-accent: #d97e06;
+  --sgr-accent-2: #f29a1f;
+  --sgr-soft: #fff6e8;
+  --sgr-edge: #f0d3a8;
+  --sgr-lift: #e8c796;
+  background: linear-gradient(180deg, #ffffff 0%, #fffaf2 100%);
 }
 
 .sgr-homework-skeleton {
-  padding: 10px 12px;
+  padding: 12px 14px;
 }
 
-/* 上段：クラス名と状態バッジ */
+/* ホームの縦並びが画面より高くなるときだけスクロール（カードの中身を縮めない） */
+.game-home-viewport:has(> .sgr-homework) {
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  padding-bottom: 12px;
+}
+.game-home-viewport:has(> .sgr-homework)::-webkit-scrollbar {
+  display: none;
+}
+/* スクロールするときも、ステージが潰れすぎないようにする */
+.game-home-viewport:has(> .sgr-homework) > .game-mascot-stage {
+  flex: 0 0 auto;
+  min-height: 230px;
+}
+.game-home-viewport:has(> .sgr-homework) > * {
+  flex-shrink: 0;
+}
+
+/* 1段目：見出しと状態 */
 .sgr-homework-head {
   display: flex;
   align-items: center;
@@ -58,29 +104,45 @@
 }
 
 .sgr-homework-eyebrow {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   margin: 0;
   min-width: 0;
   flex: 1;
-  font-size: 12px;
-  font-weight: 800;
-  letter-spacing: 0.02em;
-  color: var(--mt-brand, #2458a6);
+  color: var(--sgr-accent);
 }
 
-.sgr-homework-eyebrow > span {
+.sgr-homework-eyebrow > svg {
+  flex-shrink: 0;
+}
+
+.sgr-homework-eyebrow > strong {
+  flex-shrink: 0;
+  font-family: var(--mt-font-display, sans-serif);
+  font-size: 15px;
+  font-weight: 900;
+  letter-spacing: 0.02em;
+  color: var(--mt-ink, #1c2a39);
+}
+
+.sgr-homework-class {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  padding: 2px 9px;
+  border-radius: var(--mt-r-pill, 999px);
+  background: var(--sgr-soft);
+  color: var(--sgr-accent);
+  font-size: 12px;
+  font-weight: 800;
 }
 
 .sgr-homework-badges {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
   flex-shrink: 0;
 }
 
@@ -88,8 +150,8 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  min-height: 24px;
-  padding: 2px 9px;
+  min-height: 26px;
+  padding: 2px 10px;
   border-radius: var(--mt-r-pill, 999px);
   font-size: 12px;
   font-weight: 800;
@@ -121,7 +183,7 @@
   justify-content: center;
   min-width: 44px;
   min-height: 44px;
-  margin: -7px -6px -7px 0;
+  margin: -9px -8px -9px -2px;
   padding: 0;
   border: 0;
   border-radius: 50%;
@@ -156,11 +218,11 @@
   animation: mt-spin 0.85s linear infinite;
 }
 
-/* 中段：円グラフ ＋ タイトル・進捗 */
+/* 2段目：進捗リング ＋ 課題名 */
 .sgr-homework-main {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 14px;
   min-width: 0;
 }
 
@@ -168,9 +230,11 @@
   position: relative;
   display: grid;
   place-items: center;
-  width: 50px;
-  height: 50px;
+  width: 56px;
+  height: 56px;
   flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--sgr-soft);
 }
 
 .sgr-homework-ring > svg {
@@ -182,7 +246,7 @@
   display: inline-flex;
   align-items: baseline;
   font-family: var(--mt-font-display, sans-serif);
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 900;
   line-height: 1;
   color: var(--mt-ink, #1c2a39);
@@ -199,19 +263,20 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
 }
 
 .sgr-homework-title {
   margin: 0;
   font-family: var(--mt-font-display, sans-serif);
-  font-size: 16px;
-  font-weight: 800;
-  line-height: 1.32;
+  font-size: 17px;
+  font-weight: 900;
+  line-height: 1.3;
   color: var(--mt-ink, #1c2a39);
   overflow-wrap: anywhere;
   display: -webkit-box;
   -webkit-line-clamp: 2;
+  line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
@@ -229,9 +294,10 @@
 
 .sgr-homework-count strong {
   font-family: var(--mt-font-display, sans-serif);
-  font-size: 15px;
+  font-size: 18px;
   font-weight: 900;
   color: var(--mt-ink, #1c2a39);
+  font-variant-numeric: tabular-nums;
 }
 
 .sgr-homework-sep {
@@ -239,49 +305,92 @@
   margin: 0 3px;
 }
 
-.sgr-homework-meta {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 4px;
-  margin: 0;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--mt-ink-3, #5a6573);
-}
-
 /* 光沢シャイン進捗バー */
 .sgr-homework-bar {
   position: relative;
-  height: 8px;
+  height: 9px;
   border-radius: var(--mt-r-pill, 999px);
   background: #e6ecf2;
+  box-shadow: none;
   overflow: hidden;
 }
 
 .sgr-homework-bar > i {
   display: block;
   height: 100%;
+  min-width: 0;
   border-radius: var(--mt-r-pill, 999px);
-  background: linear-gradient(90deg, #3b76c8, var(--mt-brand, #2458a6));
+  background: linear-gradient(90deg, var(--sgr-accent-2), var(--sgr-accent));
+  box-shadow: none;
   transition: width 0.4s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-.sgr-homework[data-status='done'] .sgr-homework-bar > i,
-.sgr-homework[data-status='on_track'] .sgr-homework-bar > i {
-  background: linear-gradient(90deg, #32a068, var(--mt-done, #1f7a4d));
+/* 3段目：今日の目安 / 締切（等幅2マス） */
+.sgr-homework-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+  min-width: 0;
 }
 
-.sgr-homework[data-status='late'] .sgr-homework-bar > i,
-.sgr-homework[data-status='behind'] .sgr-homework-bar > i {
-  background: linear-gradient(90deg, #f29a1f, #d97e06);
+.sgr-homework-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  padding: 8px 11px;
+  border-radius: 13px;
+  background: var(--sgr-soft);
+  border: 1px solid transparent;
 }
 
-/* 技能別内訳バッジ */
+.sgr-homework-stat > dt {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--mt-ink-3, #5a6573);
+}
+
+.sgr-homework-stat > dd {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  column-gap: 5px;
+  margin: 0;
+  font-family: var(--mt-font-display, sans-serif);
+  font-size: 15px;
+  font-weight: 900;
+  line-height: 1.3;
+  color: var(--mt-ink, #1c2a39);
+  overflow-wrap: anywhere;
+}
+
+.sgr-homework-stat > dd > small {
+  font-family: var(--mt-font-body, sans-serif);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--mt-ink-3, #5a6573);
+}
+
+.sgr-homework-stat[data-tone='warn'] {
+  background: #fdecea;
+  border-color: #f5c6c0;
+}
+
+.sgr-homework-stat[data-tone='warn'] > dd > small,
+.sgr-homework-stat[data-tone='warn'] > dt {
+  color: var(--mt-danger, #b3261e);
+}
+
+/* 内訳タグ */
 .sgr-homework-skills {
   display: flex;
   flex-wrap: wrap;
-  gap: 5px;
+  gap: 6px;
   min-width: 0;
 }
 
@@ -289,25 +398,39 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 2px 8px;
-  border-radius: 8px;
+  min-height: 26px;
+  padding: 2px 10px;
+  border-radius: var(--mt-r-pill, 999px);
   background: #f2f5f9;
   border: 1px solid #dce4ee;
   color: var(--mt-ink-2, #3e4c5b);
   font-size: 12px;
   font-weight: 700;
+  white-space: nowrap;
 }
 
-/* ペース声掛けメッセージ */
+.sgr-skill-chip[data-kind='personal'] {
+  background: #ede9fe;
+  border-color: #ddd6fe;
+  color: #6d28d9;
+}
+
+.sgr-skill-chip[data-kind='laps'] {
+  background: #e6f4ec;
+  border-color: #b5dec6;
+  color: #1f7a4d;
+}
+
+/* ひとこと（先生メモ／ペース声掛け） */
 .sgr-homework-msg {
   margin: 0;
-  padding: 6px 10px;
-  border-radius: 12px;
-  background: rgba(36, 88, 166, 0.06);
-  font-size: 12.5px;
+  padding: 9px 12px;
+  border-radius: 13px;
+  background: var(--sgr-soft);
+  font-size: 13px;
   font-weight: 700;
-  line-height: 1.45;
-  color: var(--mt-brand-strong, #1c4687);
+  line-height: 1.5;
+  color: var(--mt-ink-2, #3e4c5b);
   overflow-wrap: anywhere;
 }
 
@@ -316,118 +439,96 @@
   color: #8a4b00;
 }
 
-.sgr-homework[data-status='done'] .sgr-homework-msg,
-.sgr-homework[data-status='on_track'] .sgr-homework-msg {
-  background: #e6f4ec;
-  color: #1f7a4d;
+.sgr-homework-msg[data-kind='teacher'] {
+  background: #fff8e8;
+  color: #7a4b00;
 }
 
-/* ワンタップ直行ボタン＋先生相談トークボタン（44px以上保証） */
+.sgr-homework-msg-label {
+  display: inline-block;
+  margin-right: 6px;
+  padding: 0 7px;
+  border-radius: 6px;
+  background: #f6dfae;
+  color: #7a4b00;
+  font-size: 12px;
+  font-weight: 900;
+}
+
+/* アクション：主ボタン（今すぐ解く）＋ 副ボタン（相談） */
 .sgr-homework-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: stretch;
-  gap: 8px;
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+  gap: 10px;
   margin-top: 2px;
   min-width: 0;
+}
+
+.sgr-homework-actions > :only-child {
+  grid-column: 1 / -1;
 }
 
 .sgr-homework-start {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  flex: 1 1 220px;
+  gap: 6px;
   min-width: 0;
-  min-height: 46px;
-  padding: 6px 14px;
-  border: 1.5px solid #1c4687;
-  border-radius: 15px;
-  background: linear-gradient(180deg, #2d68c4 0%, var(--mt-brand, #2458a6) 100%);
-  box-shadow: 0 3px 0 var(--mt-brand-strong, #1c4687);
+  min-height: 54px;
+  padding: 8px 12px 8px 16px;
+  border: 1.5px solid var(--mt-brand-strong, #1c4687);
+  border-radius: 16px;
+  background: linear-gradient(180deg, #2f6bc8 0%, var(--mt-brand, #2458a6) 100%);
+  box-shadow: 0 4px 0 var(--mt-brand-strong, #1c4687), inset 0 1px 0 rgba(255, 255, 255, 0.25);
   color: #ffffff;
   text-align: left;
   cursor: pointer;
-  transition: transform 0.12s, filter 0.12s;
+  transition: transform 0.12s, box-shadow 0.12s, filter 0.12s;
 }
 
-.sgr-homework-chat-btn {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  flex: 0 1 auto;
-  min-height: 46px;
-  padding: 6px 13px;
-  border: 1.5px solid #049641;
-  border-radius: 15px;
-  background: linear-gradient(180deg, #10d263 0%, #06c755 100%);
-  box-shadow: 0 3px 0 #048a3b;
-  color: #ffffff;
-  font-family: var(--mt-font-display, sans-serif);
-  font-size: 13px;
-  font-weight: 800;
-  white-space: nowrap;
-  cursor: pointer;
-  transition: transform 0.12s, filter 0.12s;
+.sgr-homework[data-state='overdue'] .sgr-homework-start {
+  border-color: #b86204;
+  background: linear-gradient(180deg, #f5a62e 0%, #e08706 100%);
+  box-shadow: 0 4px 0 #b86204, inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  color: #2a1700;
 }
 
-.sgr-homework-chat-btn:active {
-  transform: translateY(2px);
-  box-shadow: 0 1px 0 #048a3b;
-}
-
-@media (hover: hover) {
-  .sgr-homework-chat-btn:hover {
-    filter: brightness(1.04);
-  }
-}
-
-.sgr-homework-chat-badge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 20px;
-  height: 20px;
-  padding: 0 6px;
-  border-radius: 999px;
-  background: #ff3b30;
-  border: 1.5px solid #ffffff;
-  color: #ffffff;
-  font-size: 11px;
-  font-weight: 900;
-  line-height: 1;
-}
-
-@media (max-width: 480px) {
-  .sgr-homework-chat-btn {
-    flex: 1 1 100%;
-  }
+.sgr-homework[data-state='cleared'] .sgr-homework-start {
+  border-color: #17613c;
+  background: linear-gradient(180deg, #2f9a66 0%, var(--mt-done, #1f7a4d) 100%);
+  box-shadow: 0 4px 0 #17613c, inset 0 1px 0 rgba(255, 255, 255, 0.25);
 }
 
 .sgr-homework-start:active {
-  transform: translateY(2px);
-  box-shadow: 0 1px 0 var(--mt-brand-strong, #1c4687);
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.25);
+}
+
+.sgr-homework-start-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 1px;
 }
 
 .sgr-homework-start-main {
   font-family: var(--mt-font-display, sans-serif);
-  font-size: 15px;
-  font-weight: 800;
-  white-space: nowrap;
+  font-size: 16px;
+  font-weight: 900;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+  /* 折り返すときは文節（「今日の宿題を / 今すぐ解く」）で切る。1文字だけ孤立させない */
+  word-break: auto-phrase;
+  text-wrap: balance;
 }
 
 .sgr-homework-start-sub {
-  flex: 1;
-  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 12px;
-  font-weight: 600;
-  color: rgba(255, 255, 255, 0.88);
-  text-align: right;
+  font-weight: 700;
+  opacity: 0.88;
 }
 
 .sgr-homework-start-arrow {
@@ -438,6 +539,68 @@
   .sgr-homework-start:hover {
     filter: brightness(1.05);
   }
+}
+
+.sgr-homework-chat-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: 54px;
+  padding: 6px 10px;
+  border: 1.5px solid #049641;
+  border-radius: 16px;
+  background: linear-gradient(180deg, #10d263 0%, #06c755 100%);
+  box-shadow: 0 4px 0 #048a3b, inset 0 1px 0 rgba(255, 255, 255, 0.3);
+  color: #ffffff;
+  font-family: var(--mt-font-display, sans-serif);
+  font-size: 14px;
+  font-weight: 900;
+  line-height: 1.2;
+  text-align: center;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: transform 0.12s, box-shadow 0.12s, filter 0.12s;
+}
+
+.sgr-homework-chat-btn > svg {
+  flex-shrink: 0;
+}
+
+.sgr-chat-label-short {
+  display: none;
+}
+
+.sgr-homework-chat-btn:active {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 #048a3b;
+}
+
+@media (hover: hover) {
+  .sgr-homework-chat-btn:hover {
+    filter: brightness(1.04);
+  }
+}
+
+.sgr-homework-chat-badge {
+  position: absolute;
+  top: -8px;
+  right: -6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: #ff3b30;
+  border: 2px solid #ffffff;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 900;
+  line-height: 1;
 }
 
 /* 今週の学習時間ミニストリップ */
@@ -541,32 +704,94 @@
   font-weight: 800;
 }
 
-/* 狭い幅（360pxスマホ）でサブテキストが窮屈にならない調整 */
-@media (max-width: 400px) {
-  .sgr-homework-start-sub {
+/* 狭い幅（360〜400pxスマホ）：相談ボタンは短い文言にして、主ボタンを広く保つ */
+@media (max-width: 420px) {
+  .sgr-homework {
+    padding: 16px 12px 12px;
+    gap: 9px;
+  }
+  .sgr-homework-actions {
+    grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
+    gap: 8px;
+  }
+  .sgr-chat-label-full {
+    display: none;
+  }
+  .sgr-chat-label-short {
+    display: inline;
+  }
+  .sgr-homework-start {
+    padding: 8px 10px 8px 12px;
+  }
+  .sgr-homework-start-main {
+    font-size: 15px;
+    white-space: nowrap;
+  }
+  /* 幅が足りないスマホでは矢印を外し、文言を1行に収める（タップ領域はボタン全体） */
+  .sgr-homework-start-arrow {
     display: none;
   }
 }
 
-/* 低い画面では余白を詰めてホーム1画面レイアウトを保護 */
-@media (max-height: 740px) {
-  .sgr-homework {
-    padding: 9px 12px;
-    gap: 5px;
+@media (max-width: 380px) {
+  .sgr-homework-start-main {
+    font-size: 14px;
   }
-  .sgr-homework-ring {
-    width: 42px;
-    height: 42px;
+  /* 相談ボタンは「質問・相談」を1行に。幅が足りなければアイコンを外す */
+  .sgr-homework-chat-btn {
+    padding: 6px 6px;
+    gap: 4px;
+    font-size: 13px;
   }
-  .sgr-homework-title {
-    font-size: 15px;
-    -webkit-line-clamp: 1;
-  }
-  .sgr-homework-skills {
+  .sgr-homework-chat-btn > svg {
     display: none;
   }
-  .sgr-homework-start {
-    min-height: 44px;
+}
+
+@media (max-width: 360px) {
+  .sgr-homework-class {
+    display: none;
+  }
+  .sgr-homework-stat > dd {
+    font-size: 14px;
+  }
+}
+
+/* 低い画面：読みものを省いて、とびら君のステージを残す（ボタンと進捗は常に見える） */
+@media (max-height: 780px) {
+  .sgr-homework-skills,
+  .sgr-homework-timelog {
+    display: none;
+  }
+}
+
+@media (max-height: 680px) {
+  .sgr-homework {
+    gap: 7px;
+    padding-top: 14px;
+  }
+  .sgr-homework-msg {
+    display: none;
+  }
+  .sgr-homework-ring {
+    width: 48px;
+    height: 48px;
+  }
+  .sgr-homework-title {
+    -webkit-line-clamp: 1;
+    line-clamp: 1;
+    font-size: 16px;
+  }
+}
+
+/* PC（3列レイアウト）では左列に置かれるので、幅いっぱいで読みやすく */
+@media (min-width: 1100px) {
+  .home-v2 .game-home-viewport > .sgr-homework {
+    grid-column: 1 / -1;
+    grid-row: auto;
+  }
+  .game-home-viewport:has(> .sgr-homework) > .game-mascot-stage {
+    min-height: 280px;
   }
 }
 
@@ -589,6 +814,7 @@
 @media (prefers-reduced-motion: reduce) {
   .sgr-homework-bar > i,
   .sgr-homework-start,
+  .sgr-homework-chat-btn,
   .sgr-spin {
     transition: none;
     animation: none;

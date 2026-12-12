@@ -68,7 +68,34 @@ export function motionAllowed(): boolean {
   return !document.hidden;
 }
 
-export function TobiraMotion({ name, play = true, children, className = '', label, onDone }: {
+/**
+ * ホームを開く前に、歩く動画とふだんの静止画を読み込んでおく（2026-12-09）。
+ * 端末のキャッシュに入るので、ホームを開いたときの動画の読み込みが一瞬で終わる。
+ * 動かしてはいけない設定（動きを減らす・データセーバー・低スペック）のときは何もしない。
+ */
+export function warmHomeMascot(): void {
+  if (typeof window === 'undefined' || !motionAllowed()) return;
+  const img = new Image();
+  img.decoding = 'async';
+  img.src = '/mascots/basic.webp';
+  const motion = new Image();
+  motion.src = motionSrc('walk', 'png');
+  if (prefersWebp()) {
+    const w = new Image();
+    w.decoding = 'async';
+    w.src = motionSrc('walk', 'webp');
+  } else {
+    // preload=auto の video を1つ作って読ませるだけ（画面には出さない）
+    try {
+      const v = document.createElement('video');
+      v.muted = true; v.preload = 'auto'; v.playsInline = true;
+      v.src = motionSrc('walk', 'webm');
+      v.load();
+    } catch { /* 先読みできなくても動く */ }
+  }
+}
+
+export function TobiraMotion({ name, play = true, children, className = '', label, onDone, overlay }: {
   name: TobiraMotionName;
   /** false なら再生しない（条件を満たしたときだけ true にする） */
   play?: boolean;
@@ -77,9 +104,27 @@ export function TobiraMotion({ name, play = true, children, className = '', labe
   className?: string;
   label?: string;
   onDone?: () => void;
+  /**
+   * 動画（または WebP）が再生されているあいだだけ、同じ箱の上に重ねて描くもの（ホームのきせかえなど）。
+   * clock() は「いまの再生位置 0〜1（1周のうちどこか）」を返す。動画の動きに合わせてアクセサリを動かすのに使う。
+   * 静止画に戻ったときは出ない（静止画用のものは children に入れる）。
+   */
+  overlay?: (clock: () => number) => ReactNode;
 }) {
   const def = TOBIRA_MOTIONS[name];
-  const [active, setActive] = useState(false);
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const startRef = useRef(0);
+  const clock = useRef(() => {
+    const v = videoRef.current;
+    if (v && v.duration > 0) return v.currentTime / v.duration;
+    // WebP（Safari）は再生位置が取れないので、読み込み完了からの経過時間で1周の長さを割る
+    return startRef.current ? ((performance.now() - startRef.current) % def.ms) / def.ms : 0;
+  }).current;
+  // wanted: 動かしてよい状況か／ready: 動画の最初のコマが届いて、差し替えても空白にならないか
+  const [wanted, setWanted] = useState(false);
+  const [ready, setReady] = useState(false);
+  const active = wanted && ready;
+  const setActive = (v: boolean) => { setWanted(v); if (!v) setReady(false); };
   const [webp] = useState(prefersWebp);
   const doneRef = useRef(onDone); doneRef.current = onDone;
 
@@ -88,37 +133,51 @@ export function TobiraMotion({ name, play = true, children, className = '', labe
       setActive(false);
       return;
     }
-    setActive(true);
+    setWanted(true);
     const stop = () => { setActive(false); doneRef.current?.(); };
-    // 安全装置：長さ＋1秒で必ず静止画に戻す（くり返しのものは止めない）
-    const t = def.loop ? undefined : setTimeout(stop, def.ms + 1000);
     const onVisibility = () => {
       if (document.hidden) {
         if (def.loop) setActive(false);
         else stop();
       } else if (def.loop && motionAllowed()) {
-        setActive(true);
+        setWanted(true);
       }
     };
     document.addEventListener('visibilitychange', onVisibility);
-    return () => { if (t) clearTimeout(t); document.removeEventListener('visibilitychange', onVisibility); };
+    return () => document.removeEventListener('visibilitychange', onVisibility);
   }, [def.ready, def.ms, def.loop, play]);
 
   const finish = () => { setActive(false); doneRef.current?.(); };
-  // WebP は終わりのイベントが無いので、長さで止める
+  // 安全装置：動画が出てから長さ＋1秒で必ず静止画に戻す（くり返しのものは止めない）。WebP は終わりのイベントが無いので長さで止める
   useEffect(() => {
-    if (!active || !webp || def.loop) return;
-    const t = setTimeout(() => { setActive(false); doneRef.current?.(); }, def.ms);
+    if (!active || def.loop) return;
+    const t = setTimeout(() => { setActive(false); doneRef.current?.(); }, webp ? def.ms : def.ms + 1000);
     return () => clearTimeout(t);
   }, [active, webp, def.ms, def.loop]);
+  // 読み込めないまま長く待つときは諦めて静止画のまま（動画の箱は外す）
+  useEffect(() => {
+    if (!wanted || ready) return;
+    const t = setTimeout(() => setWanted(false), 15000);
+    return () => clearTimeout(t);
+  }, [wanted, ready]);
 
-  if (!active) return <>{children}</>;
+  if (!wanted) return <>{children}</>;
+  // 動画は最初から（見えない状態で）読み込み始め、最初のコマが届いたら静止画と入れ替える。
+  // 以前は「静止画を外して空の動画の箱を出す」だったので、読み込み中にとびら君が一瞬消えていた。
+  const markReady = () => { startRef.current = performance.now(); setReady(true); };
   return (
-    <span className={`tobira-motion ${className}`} data-tobira-motion={name} role={label ? 'img' : undefined} aria-label={label} aria-hidden={label ? undefined : true}>
-      {webp
-        ? <img src={motionSrc(name, 'webp')} alt="" draggable={false} decoding="async" onError={finish} />
-        : <video src={motionSrc(name, 'webm')} poster={motionSrc(name, 'png')} autoPlay muted playsInline loop={def.loop}
-            disablePictureInPicture onEnded={finish} onError={finish} />}
-    </span>
+    <>
+      {!ready && children}
+      <span className={`tobira-motion ${ready ? '' : 'is-loading'} ${className}`} data-tobira-motion={ready ? name : undefined}
+        role={ready && label ? 'img' : undefined} aria-label={ready ? label : undefined} aria-hidden={ready && label ? undefined : true}>
+        {webp
+          ? <img src={motionSrc(name, 'webp')} alt="" draggable={false} decoding="async"
+              onLoad={e => { const im = e.currentTarget; (im.decode ? im.decode() : Promise.resolve()).catch(() => {}).then(markReady); }}
+              onError={() => setWanted(false)} />
+          : <video ref={videoRef} src={motionSrc(name, 'webm')} poster={motionSrc(name, 'png')} autoPlay muted playsInline loop={def.loop} preload="auto"
+              disablePictureInPicture onLoadedData={markReady} onEnded={finish} onError={() => setWanted(false)} />}
+        {ready && overlay?.(clock)}
+      </span>
+    </>
   );
 }

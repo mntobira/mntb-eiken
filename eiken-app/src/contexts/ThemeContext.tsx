@@ -52,10 +52,12 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     const root = document.documentElement;
     root.setAttribute('data-theme', theme);
     // PWA テーマカラーも更新
-    const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) {
-      meta.setAttribute('content', theme === 'dark' ? '#0F1620' : '#F4F1EA');
-    }
+    const color = root.hasAttribute('data-force-light-theme-color') || theme === 'light'
+      ? '#F4F1EA'
+      : '#0F1620';
+    document.querySelectorAll('meta[name="theme-color"]').forEach(meta => {
+      meta.setAttribute('content', color);
+    });
   }, [theme]);
 
   const setPreference = useCallback((p: ThemePref) => {

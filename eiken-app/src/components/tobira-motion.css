@@ -5,3 +5,5 @@
 .mission-clear-motion .tobira-motion { width: 64px; height: 64px; margin: 0 auto; }
 .battle-result-motion.tobira-motion { width: 96px; height: 96px; margin: 0 auto; }
 .battle-radar-motion.tobira-motion { width: 56px; height: 56px; }
+/* 読み込み中の動画は、静止画の上に重ねて見えない状態で準備だけする（準備できたら静止画と入れ替わる） */
+.tobira-motion.is-loading { position: absolute; inset: 0; opacity: 0; }

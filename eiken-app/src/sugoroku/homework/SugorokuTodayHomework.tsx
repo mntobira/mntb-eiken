@@ -20,6 +20,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   BookOpen,
+  CalendarClock,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
@@ -66,14 +67,15 @@ interface HomeworkSource {
   plan: SugorokuHomeworkPlan | null;
 }
 
-function formatDueLabel(dueAt: number, daysLeft: number, now: number): string {
-  if (!Number.isFinite(dueAt) || dueAt <= 0) return '';
+/** 締切を「日付」と「補足（超過・残り日数など）」に分けて返す（カードの小さな2マスに出す） */
+function formatDueParts(dueAt: number, daysLeft: number, now: number): { date: string; note: string } | null {
+  if (!Number.isFinite(dueAt) || dueAt <= 0) return null;
   const d = new Date(dueAt);
   const w = '日月火水木金土'[d.getDay()];
-  const base = `${d.getMonth() + 1}/${d.getDate()}(${w})`;
-  if (dueAt < now) return `${base} 締切超過`;
-  if (daysLeft === 1) return `今日 ${base} 締切`;
-  return `${base}まで（残り${daysLeft}日）`;
+  const date = `${d.getMonth() + 1}/${d.getDate()}(${w})`;
+  if (dueAt < now) return { date, note: '締切超過' };
+  if (daysLeft <= 1) return { date, note: '今日まで' };
+  return { date, note: `残り${daysLeft}日` };
 }
 
 export function SugorokuTodayHomework({
@@ -271,7 +273,14 @@ export function SugorokuTodayHomework({
   const minutes = estimateMinutes(
     primary.todayRemaining > 0 ? primary.todayRemaining : Math.min(5, primary.remaining),
   );
-  const dueLabel = formatDueLabel(primary.dueAt, primary.daysLeft, now);
+  const due = formatDueParts(primary.dueAt, primary.daysLeft, now);
+  const cardState: 'done' | 'overdue' | 'cleared' | 'active' = complete
+    ? 'done'
+    : primary.overdue
+      ? 'overdue'
+      : quotaDoneToday
+        ? 'cleared'
+        : 'active';
   const ringTone = complete || quotaDoneToday ? 'done' : primary.overdue ? 'warn' : 'brand';
   const breakdown = primary.skillBreakdown || {};
   const jukuMemberships = loadJukuMemberships(uid);
@@ -286,48 +295,53 @@ export function SugorokuTodayHomework({
     setToastText('最新の宿題・学習時間を更新しました');
   };
 
+  const hasTags = Boolean(
+    primary.isPersonalized ||
+      breakdown.vocab ||
+      breakdown.reading ||
+      breakdown.listening ||
+      (primary.targetLaps && primary.targetLaps >= 2),
+  );
+
   return (
     <section
       className="sgr-homework"
       aria-label="今日の宿題"
       data-testid="sugoroku-today-homework"
       data-status={primary.status}
+      data-state={cardState}
     >
-      {/* 上段：クラス名 Kicker ＋ 締切・状態ピル ＋ 再読込 */}
+      {/* 1段目：見出し（常に「今日の宿題」）＋ クラス名 ＋ 状態ピル ＋ 更新 */}
       <div className="sgr-homework-head">
         <p className="sgr-homework-eyebrow">
-          <ClipboardList size={14} aria-hidden="true" />
-          <span>{primary.className ? `${primary.className}・今日の宿題` : '今日の宿題'}</span>
+          <ClipboardList size={16} aria-hidden="true" />
+          <strong>今日の宿題</strong>
+          {primary.className && (
+            <span className="sgr-homework-class" title={primary.className}>
+              {primary.className}
+            </span>
+          )}
         </p>
 
         <div className="sgr-homework-badges">
-          {primary.isPersonalized && (
-            <span
-              className="sgr-homework-flag"
-              data-testid="homework-personalized-badge"
-              style={{ background: '#ede9fe', color: '#6d28d9', borderColor: '#ddd6fe' }}
-            >
-              個別課題
-            </span>
-          )}
           {primary.overdue ? (
             <span className="sgr-homework-flag" data-tone="warn" role="status">
-              <AlertTriangle size={12} aria-hidden="true" />
+              <AlertTriangle size={13} aria-hidden="true" />
               締切超過
             </span>
           ) : complete ? (
             <span className="sgr-homework-flag" data-tone="done" role="status">
-              <CheckCircle2 size={12} aria-hidden="true" />
+              <CheckCircle2 size={13} aria-hidden="true" />
               全問達成
             </span>
           ) : quotaDoneToday ? (
             <span className="sgr-homework-flag" data-tone="done" role="status">
-              <Sparkles size={12} aria-hidden="true" />
+              <Sparkles size={13} aria-hidden="true" />
               本日クリア
             </span>
           ) : (
             <span className="sgr-homework-flag" data-tone="pace">
-              <Flame size={12} aria-hidden="true" />
+              <Flame size={13} aria-hidden="true" />
               今日あと {primary.todayRemaining}問
             </span>
           )}
@@ -337,15 +351,15 @@ export function SugorokuTodayHomework({
             aria-label="宿題の状態を更新"
             className="sgr-homework-refresh"
           >
-            <RefreshCw size={13} className={loading ? 'sgr-spin' : undefined} aria-hidden="true" />
+            <RefreshCw size={14} className={loading ? 'sgr-spin' : undefined} aria-hidden="true" />
           </button>
         </div>
       </div>
 
-      {/* 中段：ScoreRing 円グラフ ＋ KineticText 見出し ＋ CountUp 進捗数値 */}
+      {/* 2段目：進捗リング ＋ 課題名 ＋ 完了数 */}
       <div className="sgr-homework-main">
         <div className="sgr-homework-ring" aria-hidden="true">
-          <ScoreRing rate={primary.percent / 100} size={50} stroke={6} tone={ringTone} />
+          <ScoreRing rate={primary.percent / 100} size={56} stroke={6} tone={ringTone} />
           <span className="sgr-homework-ring-num">
             <CountUp value={primary.percent} fromZero duration={850} delay={150} />
             <small>%</small>
@@ -371,23 +385,6 @@ export function SugorokuTodayHomework({
               </>
             )}
           </p>
-
-          <p className="sgr-homework-meta">
-            <Timer size={13} aria-hidden="true" />
-            <span>
-              {complete
-                ? '今週のノルマ達成！'
-                : quotaDoneToday
-                  ? `今日 ${primary.todayDone}問クリア済`
-                  : `今日の目安 約${minutes}分（${primary.todayQuota}問/日ペース）`}
-            </span>
-            {dueLabel && (
-              <>
-                <span className="sgr-homework-sep" aria-hidden="true">／</span>
-                <span>{dueLabel}</span>
-              </>
-            )}
-          </p>
         </div>
       </div>
 
@@ -403,11 +400,49 @@ export function SugorokuTodayHomework({
         <i style={{ width: `${primary.percent}%` }} />
       </div>
 
-      {/* 技能別内訳ピル（リーディング・リスニング・語彙・周回数） */}
-      {(breakdown.vocab || breakdown.reading || breakdown.listening || (primary.targetLaps && primary.targetLaps >= 2)) && (
-        <div className="sgr-homework-skills" aria-label="分野別の問題数">
+      {/* 3段目：今日の目安 / 締切（2マス。折り返しで崩れない） */}
+      <dl className="sgr-homework-stats">
+        <div className="sgr-homework-stat">
+          <dt>
+            <Timer size={13} aria-hidden="true" />
+            今日の目安
+          </dt>
+          <dd>
+            {complete
+              ? '今週のノルマ達成！'
+              : quotaDoneToday
+                ? `今日 ${primary.todayDone}問クリア済`
+                : (
+                  <>
+                    約{minutes}分<small>（{primary.todayQuota}問/日ペース）</small>
+                  </>
+                )}
+          </dd>
+        </div>
+        {due && (
+          <div className="sgr-homework-stat" data-tone={primary.overdue ? 'warn' : undefined}>
+            <dt>
+              <CalendarClock size={13} aria-hidden="true" />
+              締切
+            </dt>
+            <dd>
+              {due.date}
+              <small>{due.note}</small>
+            </dd>
+          </div>
+        )}
+      </dl>
+
+      {/* 内訳タグ（個別課題・周回数・分野別の問題数） */}
+      {hasTags && (
+        <div className="sgr-homework-skills" aria-label="課題の内訳">
+          {primary.isPersonalized && (
+            <span className="sgr-skill-chip" data-kind="personal" data-testid="homework-personalized-badge">
+              個別課題
+            </span>
+          )}
           {primary.targetLaps && primary.targetLaps >= 2 ? (
-            <span className="sgr-skill-chip" style={{ background: '#e6f4ec', borderColor: '#b5dec6', color: '#1f7a4d' }}>
+            <span className="sgr-skill-chip" data-kind="laps">
               <Repeat size={12} aria-hidden="true" />
               目標 {primary.targetLaps}周
             </span>
@@ -432,8 +467,9 @@ export function SugorokuTodayHomework({
 
       {/* 先生からの一言・やり方メモ */}
       {primary.coachInstruction && (
-        <p className="sgr-homework-msg" style={{ background: '#fff8e8', color: '#7a4b00' }}>
-          先生メモ：{primary.coachInstruction}
+        <p className="sgr-homework-msg" data-kind="teacher">
+          <span className="sgr-homework-msg-label">先生メモ</span>
+          {primary.coachInstruction}
         </p>
       )}
 
@@ -450,13 +486,15 @@ export function SugorokuTodayHomework({
             className="sgr-homework-start"
             onClick={() => onStartChapter(primary.nextChapterId)}
           >
-            <span className="sgr-homework-start-main">
-              {quotaDoneToday ? 'もう少し進める' : '今日の宿題を今すぐ解く'}
+            <span className="sgr-homework-start-text">
+              <span className="sgr-homework-start-main">
+                {quotaDoneToday ? 'もう少し進める' : '今日の宿題を今すぐ解く'}
+              </span>
+              {primaryRow.nextTitle && (
+                <small className="sgr-homework-start-sub">次：{primaryRow.nextTitle}</small>
+              )}
             </span>
-            {primaryRow.nextTitle && (
-              <small className="sgr-homework-start-sub">次：{primaryRow.nextTitle}</small>
-            )}
-            <ChevronRight size={18} className="sgr-homework-start-arrow" aria-hidden="true" />
+            <ChevronRight size={20} className="sgr-homework-start-arrow" aria-hidden="true" />
           </button>
         )}
 
@@ -466,10 +504,11 @@ export function SugorokuTodayHomework({
             className="sgr-homework-chat-btn"
             data-testid="homework-open-chat-btn"
             onClick={() => setChatOpen(true)}
-            aria-label={`先生に質問・相談トークを開く${chatUnread > 0 ? `（未読${chatUnread}件）` : ''}`}
+            aria-label={`${complete ? '先生に完了報告・相談' : '先生に質問・相談'}トークを開く${chatUnread > 0 ? `（未読${chatUnread}件）` : ''}`}
           >
-            <MessageCircle size={16} aria-hidden="true" />
-            <span>{complete ? '先生に完了報告・相談' : '先生に質問・相談'}</span>
+            <MessageCircle size={17} aria-hidden="true" />
+            <span className="sgr-chat-label-full">{complete ? '先生に完了報告・相談' : '先生に質問・相談'}</span>
+            <span className="sgr-chat-label-short" aria-hidden="true">{complete ? '完了報告' : '質問・相談'}</span>
             {chatUnread > 0 && (
               <span className="sgr-homework-chat-badge">{chatUnread > 99 ? '99+' : chatUnread}</span>
             )}

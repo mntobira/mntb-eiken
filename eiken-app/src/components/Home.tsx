@@ -13,7 +13,7 @@ import { auth } from '../firebase';
 import { useGrowthProgress } from '../hooks/useGrowthProgress';
 import { emptyProgress, equippedCompanion, equippedPoseSrc, equippedFrameColor, equippedFramePattern, equippedStage, levelOf } from '../battle/core/growth';
 import '../styles/home-stage.css';
-import { TobiraAccessories } from '../battle/ui/TobiraAccessories';
+import { TobiraAccessories, WalkAccessories } from '../battle/ui/TobiraAccessories';
 import type { GrowthPage } from './GrowthHub';
 const GrowthHomeStrip = React.lazy(() => import('../battle/ui/GrowthHomeStrip').then(m => ({ default: m.GrowthHomeStrip })));
 /*
@@ -426,17 +426,21 @@ export function Home({ onPractice, onPickSubject, onStudyMode, onGrowth, onStart
                 onTap={onGrowth ? () => onGrowth('outfit') : undefined}
                 backChildren={<><img className="home-mascot-art" src={poseSrc} alt="" draggable={false} /><TobiraAccessories progress={growth} /></>}
               >
+                {/* 動画は静止画と人物の大きさ・位置が違い、歩くたびに頭も動く。静止画用のアクセサリを重ねると
+                    メガネや帽子が動画の顔からはみ出すので、動画が出ている間は動画に合わせて動くアクセサリ
+                    （WalkAccessories）を動画の上に、静止画に戻ったときだけ従来のアクセサリを静止画の上に重ねる */}
                 <TobiraMotion
                   name={playDaily ? dailyName : 'walk'}
                   play={playDaily || playWalk}
                   onDone={playDaily ? () => setDailyDone(true) : undefined}
+                  overlay={playDaily ? () => <TobiraAccessories progress={growth} /> : (clock) => <WalkAccessories progress={growth} clock={clock} />}
                 >
                   <img className="home-mascot-art" src={poseSrc} alt="あなたのとびら君" draggable={false} loading="eager" decoding="sync" onError={event => {
                     const image = event.currentTarget;
                     if (image.getAttribute('src') !== '/mascots/basic.webp') image.src = '/mascots/basic.webp';
                   }} />
+                  <TobiraAccessories progress={growth} />
                 </TobiraMotion>
-                <TobiraAccessories progress={growth} />
               </SpinMascot>
               {/* 「マイとびら」の札（2026-10-20）：名前とレベルを別の色にし、レベルは金のメダル風に */}
               <span className="my-tobira-tag"><i className="my-tobira-name">マイとびら</i><b className="my-tobira-lv">Lv.{levelOf(growth.xp).level}</b></span>

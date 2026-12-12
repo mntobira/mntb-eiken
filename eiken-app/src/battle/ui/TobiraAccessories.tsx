@@ -5,10 +5,11 @@
  *   画像が object-fit: contain（中央・または下寄せ）で描かれるのと同じく、
  *   SVG も preserveAspectRatio="xMid(YMid|YMax) meet" で縮むので、どの大きさでも位置がずれない。
  */
-import type { ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import type { GrowthProgress } from '../core/growth';
 import { equippedAccessory, equippedPoseSrc } from '../core/growth';
 import { anchorOf, parseAccessory, type AccessorySlot } from '../core/tobiraParts';
+import { WALK_ANCHOR, WALK_VIDEO_SIZE, walkMatrixAt } from '../core/walkTrack';
 
 const shade = (hex: string, k: number) => {
   const n = parseInt(hex.slice(1), 16);
@@ -28,7 +29,7 @@ const heart = (cx: number, cy: number, s: number) =>
   `M${cx} ${cy + s * 0.9} C${cx - s * 1.4} ${cy - s * 0.1} ${cx - s * 0.7} ${cy - s * 1.1} ${cx} ${cy - s * 0.35} C${cx + s * 0.7} ${cy - s * 1.1} ${cx + s * 1.4} ${cy - s * 0.1} ${cx} ${cy + s * 0.9}Z`;
 
 /** 帽子（原点＝つばの中央、幅1、上がマイナス） */
-function Hat({ style, c }: { style: string; c: string }) {
+export function Hat({ style, c }: { style: string; c: string }) {
   const dark = shade(c, 0.72);
   const ol = { stroke: shade(c, 0.5), strokeWidth: 0.018, strokeLinejoin: 'round' as const };
   switch (style) {
@@ -52,7 +53,7 @@ function Hat({ style, c }: { style: string; c: string }) {
 }
 
 /** メガネ（原点＝両目の中心、幅1＝両目を覆う幅） */
-function Glasses({ style, c }: { style: string; c: string }) {
+export function Glasses({ style, c }: { style: string; c: string }) {
   const w = 0.045;
   const lens = (x: number, node: (x: number) => ReactNode) => <g key={x}>{node(x)}</g>;
   const temples = <path d="M-0.49 -0.02 L-0.62 -0.06 M0.49 -0.02 L0.62 -0.06" stroke={c} strokeWidth={w} strokeLinecap="round" />;
@@ -71,7 +72,7 @@ function Glasses({ style, c }: { style: string; c: string }) {
 }
 
 /** ほっぺ（原点＝両目の中心、幅1＝両目を覆う幅） */
-function Cheeks({ style, c }: { style: string; c: string }) {
+export function Cheeks({ style, c }: { style: string; c: string }) {
   const at = [-0.44, 0.44];
   switch (style) {
     case 'blush': return <g>{at.map((x) => <ellipse key={x} cx={x} cy={0.4} rx={0.13} ry={0.08} fill={c} opacity={0.5} />)}</g>;
@@ -86,7 +87,7 @@ function Cheeks({ style, c }: { style: string; c: string }) {
 
 const AURA_POINTS: readonly (readonly [number, number, number])[] = [[0.07, 0.18, 1], [0.93, 0.12, 0.8], [0.03, 0.55, 0.7], [0.97, 0.5, 1], [0.12, 0.88, 0.8], [0.9, 0.86, 0.9], [0.5, -0.02, 0.6]];
 /** オーラ（画像全体のまわり。w,h は画像の大きさ） */
-function Aura({ style, c, w, h }: { style: string; c: string; w: number; h: number }) {
+export function Aura({ style, c, w, h }: { style: string; c: string; w: number; h: number }) {
   const u = Math.min(w, h) * 0.07;
   return <g className="tobira-aura">{AURA_POINTS.map(([px, py, s], i) => {
     const x = px * w, y = py * h, r = u * s;
@@ -140,4 +141,51 @@ export function AccessoryLayer({ poseSrc, parts, align = 'center' }: {
 export function TobiraAccessories({ progress, align = 'center' }: { progress: GrowthProgress; align?: 'center' | 'bottom' }) {
   return <AccessoryLayer poseSrc={equippedPoseSrc(progress)} align={align}
     parts={{ hat: equippedAccessory(progress, 'hat'), glasses: equippedAccessory(progress, 'glasses'), cheek: equippedAccessory(progress, 'cheek'), aura: equippedAccessory(progress, 'aura') }} />;
+}
+
+/**
+ * ホームの歩行動画（walk.webm / walk.webp）に重ねるアクセサリ。
+ *
+ * 静止画用の AccessoryLayer は basic.webp 基準の取り付け位置なので、別の絵である歩行動画に重ねると顔からずれ、
+ * 歩くたびに頭が動いて（最大 約40px）さらにはみ出す。ここでは動画と同じ 480×480 の座標系で描き、
+ * 動画の再生位置（clock: 0〜1）に合わせて、コマごとに測った頭の動き（WALK_TRACK）のとおりに動かす。
+ * 動画は object-fit: contain / object-position: 50% 100% で表示されるので、SVG も xMidYMax meet で同じ縮み方にする。
+ * 毎フレームの更新は React を通さず transform 属性を直接書き換える（再描画しない）。
+ */
+export function WalkAccessories({ progress, clock }: { progress: GrowthProgress; clock: () => number }) {
+  const track = useRef<SVGGElement>(null);
+  const hat = equippedAccessory(progress, 'hat');
+  const glasses = equippedAccessory(progress, 'glasses');
+  const cheek = equippedAccessory(progress, 'cheek');
+  const aura = equippedAccessory(progress, 'aura');
+  const hasHead = !!(hat || glasses || cheek);
+
+  useEffect(() => {
+    if (!hasHead) return;
+    let raf = 0;
+    const tick = () => {
+      track.current?.setAttribute('transform', walkMatrixAt(clock()));
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [clock, hasHead]);
+
+  const h = hat ? parseAccessory('hat', hat) : null;
+  const g = glasses ? parseAccessory('glasses', glasses) : null;
+  const c = cheek ? parseAccessory('cheek', cheek) : null;
+  const au = aura ? parseAccessory('aura', aura) : null;
+  if (!h && !g && !c && !au) return null;
+  const S = WALK_VIDEO_SIZE;
+  const { hat: ha, eyes: ey } = WALK_ANCHOR;
+  return <svg className="tobira-accessories tobira-walk-accessories" viewBox={`0 0 ${S} ${S}`} preserveAspectRatio="xMidYMax meet" aria-hidden="true" focusable="false">
+    {au && <Aura style={au.style} c={au.color} w={S} h={S} />}
+    <g ref={track} transform={walkMatrixAt(0)}>
+      {(c || g) && <g transform={`translate(${ey.x} ${ey.y}) rotate(${ey.rot}) scale(${ey.w})`}>
+        {c && <Cheeks style={c.style} c={c.color} />}
+        {g && <Glasses style={g.style} c={g.color} />}
+      </g>}
+      {h && <g transform={`translate(${ha.x} ${ha.y}) rotate(${ha.rot}) scale(${ha.w})`}><Hat style={h.style} c={h.color} /></g>}
+    </g>
+  </svg>;
 }
