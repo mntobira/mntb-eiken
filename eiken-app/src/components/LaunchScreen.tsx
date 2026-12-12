@@ -80,7 +80,6 @@ export function LaunchScreen({ onStart, onStartHomeworkChapter, bgmEnabled, onBg
   const [phase, setPhase] = useState<Phase>(() => (skipIntro ? 'done' : 'intro'));
   const [gate, setGate] = useState<Gate>(() => (skipIntro ? 'title' : 'emblem'));
   const [emblemPhase, setEmblemPhase] = useState<'in' | 'hold' | 'out'>('in');
-  const [emblemSkipped, setEmblemSkipped] = useState(false);
   const [opFadingOut, setOpFadingOut] = useState(false);
 
   // タイトル画面の間だけ、ブラウザ上部（theme-color）をタイトルの紙色に固定する
@@ -102,7 +101,6 @@ export function LaunchScreen({ onStart, onStartHomeworkChapter, bgmEnabled, onBg
   const {
     audioRef: titleBgmRef,
     needsSoundGesture,
-    primeFromGesture,
     startBgmFromBeginning,
     markEnded,
     toggleMute: toggleTitleBgm,
@@ -123,7 +121,6 @@ export function LaunchScreen({ onStart, onStartHomeworkChapter, bgmEnabled, onBg
   };
 
   const sfxTimers = useRef<number[]>([]);
-  const skipRequested = useRef(false);
   const opDoneRef = useRef(false);
   const opVideoRef = useRef<HTMLVideoElement>(null);
 
@@ -146,7 +143,7 @@ export function LaunchScreen({ onStart, onStartHomeworkChapter, bgmEnabled, onBg
     let alive = true;
     const visualTimers: number[] = [];
     void preloadLaunchSfx().then(() => {
-      if (!alive || skipRequested.current) return;
+      if (!alive) return;
       resumeSharedAudio();
       const t0 = performance.now();
       visualTimers.push(
@@ -155,7 +152,9 @@ export function LaunchScreen({ onStart, onStartHomeworkChapter, bgmEnabled, onBg
         window.setTimeout(advancePastEmblem, at.next),
       );
       for (const c of launchCueSchedule(at.next)) {
-        if (c.name === 'title_bloom') continue;
+        // The title sound bed begins with the OP; suppress transition cues that
+        // would overlap its first frame and create an audible transient.
+        if (c.name === 'title_bloom' || c.name === 'title_swell') continue;
         const wait = c.at - (performance.now() - t0);
         if (wait < -500) continue;
         sfxTimers.current.push(window.setTimeout(() => cue(c.name), Math.max(0, wait)));
@@ -273,20 +272,6 @@ export function LaunchScreen({ onStart, onStartHomeworkChapter, bgmEnabled, onBg
     stopTitleBgm();
   }, [stopTitleBgm]);
 
-  const skipEmblem = () => {
-    if (emblemPhase === 'out') return;
-    skipRequested.current = true;
-    setEmblemSkipped(true);
-    setEmblemPhase('out');
-    clearSfxTimers();
-    resumeSharedAudio();
-    primeFromGesture();
-    void preloadLaunchSfx().then(() => {
-      resumeSharedAudio();
-      window.setTimeout(advancePastEmblem, 420);
-    });
-  };
-
   const played = useRef(false);
   const [landedReady, setLandedReady] = useState(false);
   // 動画が実際に再生されたか（null = まだ分からない）。再生されなかった端末だけ、静止画で代わりに見せる。
@@ -393,7 +378,7 @@ export function LaunchScreen({ onStart, onStartHomeworkChapter, bgmEnabled, onBg
         data-title-screen-bgm=""
       />
       {finishingBgm ? null : gate === 'emblem' ? (
-        <main className="launch-emblem" data-phase={emblemPhase} data-skip={emblemSkipped || undefined} aria-label={`マナトビ 起動エンブレム（タップで進む）。${EIKEN_DISCLAIMER}`} role="button" tabIndex={0} onPointerDown={primeFromGesture} onClick={skipEmblem} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); skipEmblem(); } }}><div className="launch-emblem-inner"><img className="launch-emblem-applogo" src="/brand/app-icon-logo.webp" alt="マナトビ" width={640} height={640}/><h1>聞いて、解いて、<br/>競って、<em>これ1本</em>で。</h1></div><p className="launch-emblem-disclaimer">{EIKEN_DISCLAIMER}</p></main>
+        <main className="launch-emblem" data-phase={emblemPhase} aria-label={`マナトビ 起動エンブレム。${EIKEN_DISCLAIMER}`}><div className="launch-emblem-inner"><img className="launch-emblem-applogo" src="/brand/app-icon-logo.webp" alt="マナトビ" width={640} height={640}/><h1>聞いて、解いて、<br/>競って、<em>これ1本</em>で。</h1></div><p className="launch-emblem-disclaimer">{EIKEN_DISCLAIMER}</p></main>
       ) : gate === 'op' ? (
         <main
           className={`launch-op-stage ${opFadingOut ? 'is-fading-out' : ''}`}
@@ -452,10 +437,10 @@ export function LaunchScreen({ onStart, onStartHomeworkChapter, bgmEnabled, onBg
                 <div className="launch-scene" aria-hidden="true">
                   <img className="launch-plate" src="/cinematics/title-plate.webp" alt="" width={720} height={720} draggable={false} />
                   <div className="launch-sparkles"><i /><i /><i /><i /><i /><i /></div>
-                  {!videoStays && !useCinematicIdle && phase !== 'intro' && (
-                    <div className="launch-arrival is-idle">
+                  {!videoStays && !useCinematicIdle && (
+                    <div className="launch-arrival">
                       <div className="launch-gait">
-                        <img className="launch-equipped-pose" src={equippedSpriteSrc} alt="" decoding="sync" draggable={false} />
+                        <img className="launch-equipped-pose" src={equippedSpriteSrc} alt="" draggable={false} />
                         {progress && <TobiraAccessories progress={progress} align="bottom" />}
                       </div>
                     </div>

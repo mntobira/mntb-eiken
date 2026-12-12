@@ -13,7 +13,7 @@
 .launch-stage { position: relative; flex: 1 1 auto; min-height: 150px; max-height: 380px; width: 100%; overflow: visible; }
 .launch-box { position: relative; height: 100%; max-width: 100%; aspect-ratio: 1; margin: 0 auto; overflow: visible; }
 .launch-scene { position: absolute; inset: 0; transition: opacity .35s ease; }
-.launch-stage[data-phase=intro] .launch-scene { opacity: 0; }
+.launch-stage[data-phase=intro] .launch-arrival { opacity: 0; }
 /* 閉じた円の光背（途中で切れた弧にしない） */
 .launch-halo { position: absolute; left: 16%; top: 11%; width: 68%; aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle at 50% 45%, #ffffff 0%, #fff9ee 55%, #f7ead3 100%); box-shadow: inset 0 0 0 1px var(--mt-line); }
 /* 床（動画の床と同じ位置）＋足元の接地影 */
@@ -107,11 +107,10 @@
 .launch-emblem-disclaimer { position:absolute; inset-inline:max(16px, env(safe-area-inset-left)); bottom:calc(env(safe-area-inset-bottom) + 10px); max-width:720px; margin:0 auto; font-size:12px; line-height:1.45; letter-spacing:0; text-align:center; color:#596673; }
 
 /* 2026-10-02 D2：起動エンブレムを市販アプリのスプラッシュの間合いに（白→フェードイン→保持→フェードアウト→タイトル） */
-.launch-emblem { background:#fff; cursor:pointer; -webkit-tap-highlight-color:transparent; outline:none; }
+.launch-emblem { background:#fff; }
 .launch-emblem-inner { display:flex; flex-direction:column; align-items:center; gap:22px; opacity:0; transition:opacity .7s ease, transform 2.6s cubic-bezier(.2,.7,.2,1); transform:scale(.985); }
 .launch-emblem[data-phase="hold"] .launch-emblem-inner { opacity:1; transform:scale(1); }
 .launch-emblem[data-phase="out"] .launch-emblem-inner { opacity:0; transform:scale(1); transition-duration:.7s, 0s; }
-.launch-emblem[data-skip] .launch-emblem-inner { transition-duration:.4s, 0s; }
 .launch-screen { animation: launch-title-in .8s ease both; }
 @keyframes launch-title-in { from { opacity:0; } to { opacity:1; } }
 @media (prefers-reduced-motion: reduce) { .launch-emblem-inner, .launch-screen { transition:none; animation:none; transform:none; } .launch-emblem[data-phase="hold"] .launch-emblem-inner { opacity:1; } }

@@ -28,6 +28,27 @@ export function useLaunchTitleBgm(active: boolean, opening = false, muted = fals
   const startedFromZeroRef = useRef(false);
   const endedOnceRef = useRef(false);
   const primedRef = useRef(false);
+  const openingFadeFrameRef = useRef<number | null>(null);
+
+  const fadeOpeningIn = useCallback((audio: HTMLAudioElement, volume: number) => {
+    if (!opening) return;
+    if (openingFadeFrameRef.current !== null) cancelAnimationFrame(openingFadeFrameRef.current);
+    const startedAt = performance.now();
+    const duration = 180;
+    const tick = (now: number) => {
+      if (mutedRef.current || !activeRef.current) {
+        setTitleBgmVolume(audio, 0);
+        openingFadeFrameRef.current = null;
+        return;
+      }
+      const progress = Math.min(1, (now - startedAt) / duration);
+      setTitleBgmVolume(audio, volume * progress);
+      if (progress < 1) openingFadeFrameRef.current = requestAnimationFrame(tick);
+      else openingFadeFrameRef.current = null;
+    };
+    setTitleBgmVolume(audio, 0);
+    openingFadeFrameRef.current = requestAnimationFrame(tick);
+  }, [opening]);
 
   const targetVolume = useCallback(() => {
     if (mutedRef.current) return 0;
@@ -100,10 +121,11 @@ export function useLaunchTitleBgm(active: boolean, opening = false, muted = fals
       } catch {
         /* ignore before metadata */
       }
-      unlockTitleBgm(audio, vol);
+      unlockTitleBgm(audio, opening ? 0 : vol);
       try {
         await audio.play();
         startedFromZeroRef.current = true;
+        if (opening) fadeOpeningIn(audio, vol);
         setNeedsSoundGesture(false);
         return 'started';
       } catch {
@@ -117,7 +139,7 @@ export function useLaunchTitleBgm(active: boolean, opening = false, muted = fals
         return 'blocked';
       }
     },
-    [targetVolume],
+    [fadeOpeningIn, opening, targetVolume],
   );
 
   const markEnded = useCallback(() => {

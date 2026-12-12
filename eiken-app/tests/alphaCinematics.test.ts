@@ -78,7 +78,7 @@ describe('2026-11-15 モンスト風OPムービー（②横/③縦）＋ ①高�
     expect(css).not.toMatch(/is-held :is\(\.alpha-cinematic-video, \.alpha-cinematic-canvas\) \{ visibility: hidden/);
   });
 
-  it('タイトル画面が「エンブレム → モンスト風OP（②横/③縦・タップスキップ可）→ タイトル画面で①切り抜き演出 → 待機」を備える', () => {
+  it('タイトル画面がエンブレム自動遷移・OP・タイトル演出を備え、OP開始時の音の重なりを抑える', () => {
     const launch = readFileSync('src/components/LaunchScreen.tsx', 'utf8');
     expect(launch).toContain('(orientation: landscape) and (min-width: 768px)');
     expect(launch).toContain('FULLFRAME_CINEMATIC_MOVIES.titleOpLandscape');
@@ -87,6 +87,9 @@ describe('2026-11-15 モンスト風OPムービー（②横/③縦）＋ ①高�
     expect(launch).toContain('data-launch-op');
     expect(launch).toContain('タップしてスキップ');
     expect(launch).toContain('TitleBgmMuteButton');
+    expect(launch).not.toContain('skipEmblem');
+    expect(launch).not.toContain('role="button" tabIndex={0}');
+    expect(launch).toContain("c.name === 'title_bloom' || c.name === 'title_swell'");
     for (const ext of ['webm', 'webp', 'png'] as const) {
       const f = resolve(`public/tobira-motion/walk.${ext}`);
       expect(existsSync(f), `walk.${ext}`).toBe(true);
@@ -104,6 +107,8 @@ describe('2026-11-15 モンスト風OPムービー（②横/③縦）＋ ①高�
     // 一度鳴り始めたら巻き戻さない（OPをスキップしてタイトルへ移っても、BGMは途切れず・最初から鳴り直さない）
     expect(bgmControl).toMatch(/if \(startedFromZeroRef\.current\) \{[\s\S]*?return 'started';/);
     expect(bgmControl).not.toContain('audio.currentTime > 0.08');
+    expect(bgmControl).toContain('if (opening) fadeOpeningIn(audio, vol)');
+    expect(bgmControl).toContain('const duration = 180');
 
     const bgmFile = resolve('public', '.' + TITLE_SCREEN_BGM_SRC);
     expect(existsSync(bgmFile)).toBe(true);
@@ -119,6 +124,26 @@ describe('2026-11-15 モンスト風OPムービー（②横/③縦）＋ ①高�
     expect(TITLE_OP_BGM_GAIN / TITLE_SCREEN_BGM_SUBTLE_GAIN).toBeGreaterThan(2);
     expect(TITLE_OP_BGM_GAIN).toBeLessThanOrEqual(1);
     expect(launch).not.toContain('1級は準備中');
+  });
+
+  it('homeへの状態遷移時だけ誕生を先頭へ戻し、OFFなど通常の再生ゲートを維持する', () => {
+    const hook = readFileSync('src/hooks/useTitleBgmController.tsx', 'utf8');
+    expect(hook).toContain("const enteredHome = appState === 'home' && previous !== 'home'");
+    expect(hook).toContain("const leftBattle = previous === 'battle' && appState !== 'battle'");
+    expect(hook).toContain('if (!enteredHome && !leftBattle) return');
+    expect(hook).toContain('audio.currentTime = 0');
+    expect(hook).toContain('resetBgmFade();');
+    expect(hook).toContain('setIsBgmFadedOut(false)');
+    expect(hook).toContain('hasInteracted && !BGM_SILENT_STATES.includes(appState)');
+  });
+
+  it('タイトル背景は扉くんの登場動画完了を待たず、リスニングと同じく先に表示する', () => {
+    const launch = readFileSync('src/components/LaunchScreen.tsx', 'utf8');
+    const css = readFileSync('src/components/launch-screen.css', 'utf8');
+    expect(launch).toContain('{!videoStays && !useCinematicIdle && (');
+    expect(launch).not.toContain('phase !== \'intro\'');
+    expect(css).toContain('.launch-stage[data-phase=intro] .launch-arrival { opacity: 0; }');
+    expect(css).not.toContain('.launch-stage[data-phase=intro] .launch-scene { opacity: 0; }');
   });
 
   it('対戦カウントダウン（3・2・1・START!）とガチャ確定演出（GachaReveal / RewardVideo）に統合されている', () => {
