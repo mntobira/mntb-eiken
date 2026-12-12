@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AlphaCinematicClip, ALPHA_CINEMATIC_CLIPS, FULLFRAME_CINEMATIC_MOVIES, type AlphaClipSpec } from './AlphaCinematicClip';
 import { TitleBgmMuteButton, TITLE_SCREEN_BGM_SRC, useLaunchTitleBgm } from './TitleBgmControl';
 import { ArrowRight, BookHeart, Headphones, PenLine, Play, Repeat2, Swords } from 'lucide-react';
@@ -82,6 +82,22 @@ export function LaunchScreen({ onStart, onStartHomeworkChapter, bgmEnabled, onBg
   const [emblemPhase, setEmblemPhase] = useState<'in' | 'hold' | 'out'>('in');
   const [emblemSkipped, setEmblemSkipped] = useState(false);
   const [opFadingOut, setOpFadingOut] = useState(false);
+
+  // タイトル画面の間だけ、ブラウザ上部（theme-color）をタイトルの紙色に固定する
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    root.setAttribute('data-force-light-theme-color', '');
+    document.querySelectorAll('meta[name="theme-color"]').forEach(meta => {
+      meta.setAttribute('content', '#F4F1EA');
+    });
+    return () => {
+      root.removeAttribute('data-force-light-theme-color');
+      const color = root.getAttribute('data-theme') === 'dark' ? '#0F1620' : '#F4F1EA';
+      document.querySelectorAll('meta[name="theme-color"]').forEach(meta => {
+        meta.setAttribute('content', color);
+      });
+    };
+  }, []);
 
   const {
     audioRef: titleBgmRef,
@@ -273,14 +289,20 @@ export function LaunchScreen({ onStart, onStartHomeworkChapter, bgmEnabled, onBg
 
   const played = useRef(false);
   const [landedReady, setLandedReady] = useState(false);
+  // 動画が実際に再生されたか（null = まだ分からない）。再生されなかった端末だけ、静止画で代わりに見せる。
+  const [clipPlayed, setClipPlayed] = useState<boolean | null>(null);
   const equippedSpriteSrc = progress ? equippedPoseSrc(progress) : BASIC_POSE;
   const hasAccessories = Boolean(
     progress && (['hat', 'glasses', 'cheek', 'aura'] as const).some(slot => equippedAccessory(progress, slot)),
   );
-  const useCinematicIdle = equippedSpriteSrc === BASIC_POSE && !hasAccessories && landedReady;
+  const defaultPose = equippedSpriteSrc === BASIC_POSE && !hasAccessories;
+  // 通常のとびら君は、登場動画の最後のコマをそのまま見せ続ける（静止画には差し替えない）。
+  const videoStays = defaultPose && clipPlayed !== false;
+  // 動画が再生されなかった（動きを減らす設定・低速回線など）ときだけ使う静止画。
+  const useCinematicIdle = defaultPose && clipPlayed === false && landedReady;
 
   // エンブレム／OP再生中にとびら君の待機スプライト・背景プレート・終了プレートを事前デコードし、
-  // ジャンプ着地から待機ポーズへのクロスフェードでデコード遅延によるブラーや一瞬の空白を出さない
+  // 着地から待機ポーズへ切り替わる瞬間のデコード遅延（ブラー・空白）を出さない
   useEffect(() => {
     const urls = [
       '/cinematics/title-plate.webp',
@@ -296,7 +318,6 @@ export function LaunchScreen({ onStart, onStartHomeworkChapter, bgmEnabled, onBg
       if (src === TITLE_TOBIRA_CLIP.endPlate) {
         img.onload = () => setLandedReady(true);
       }
-      // 事前デコード非対応ブラウザや未キャッシュ時の失敗は通常描画へ委ねる
       void img.decode?.().catch(() => { /* ignore decode race */ });
     });
   }, [equippedSpriteSrc]);
@@ -308,7 +329,8 @@ export function LaunchScreen({ onStart, onStartHomeworkChapter, bgmEnabled, onBg
   }, [phase]);
 
   const finishIntro = () => {
-    const next = !useCinematicIdle && played.current && !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    // 通常は動画の最後のコマをそのまま残す。きせかえ中だけ専用ポーズへフェードする。
+    const next = !defaultPose && played.current && !window.matchMedia('(prefers-reduced-motion: reduce)').matches
       ? 'crossfade' : 'done';
     setPhase(p => (p === 'intro' ? next : p));
   };
@@ -430,7 +452,7 @@ export function LaunchScreen({ onStart, onStartHomeworkChapter, bgmEnabled, onBg
                 <div className="launch-scene" aria-hidden="true">
                   <img className="launch-plate" src="/cinematics/title-plate.webp" alt="" width={720} height={720} draggable={false} />
                   <div className="launch-sparkles"><i /><i /><i /><i /><i /><i /></div>
-                  {!useCinematicIdle && phase !== 'intro' && (
+                  {!videoStays && !useCinematicIdle && phase !== 'intro' && (
                     <div className="launch-arrival is-idle">
                       <div className="launch-gait">
                         <img className="launch-equipped-pose" src={equippedSpriteSrc} alt="" decoding="sync" draggable={false} />
@@ -439,7 +461,7 @@ export function LaunchScreen({ onStart, onStartHomeworkChapter, bgmEnabled, onBg
                     </div>
                   )}
                 </div>
-                {equippedSpriteSrc === BASIC_POSE && !hasAccessories && (
+                {defaultPose && clipPlayed === false && (
                   <div className="launch-tobira-framing launch-cinematic-idle" data-visible={phase === 'done' && useCinematicIdle} aria-hidden="true">
                     <div className="launch-idle-actor">
                       <img src={TITLE_TOBIRA_CLIP.endPlate} alt="" draggable={false} onLoad={() => setLandedReady(true)} onError={() => setLandedReady(false)} />
@@ -447,17 +469,18 @@ export function LaunchScreen({ onStart, onStartHomeworkChapter, bgmEnabled, onBg
                     </div>
                   </div>
                 )}
-                {phase !== 'done' && (
-                  <div className="launch-tobira-cutout-wrap">
+                {(phase !== 'done' || videoStays) && (
+                  <div className="launch-tobira-cutout-wrap" inert={phase === 'crossfade'}>
                     <AlphaCinematicClip
                       clip={TITLE_TOBIRA_CLIP}
                       className="launch-tobira-framing launch-tobira-cutout"
-                      hold
+                      keepLastFrame
                       eager
+                      skippable
                       fadeInMs={280}
                       label="とびら君の登場動画"
                       onActiveChange={active => { if (active) played.current = true; }}
-                      onComplete={finishIntro}
+                      onComplete={didPlay => { setClipPlayed(didPlay); finishIntro(); }}
                     />
                   </div>
                 )}

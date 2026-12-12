@@ -15,6 +15,7 @@ import { ThemeProvider } from './contexts/ThemeContext';
 import { AppWallpaper } from './components/AppWallpaper';
 import { installChunkRecovery } from './utils/chunkRecovery';
 import { installDevicePerf } from './utils/devicePerf';
+import { warmHomeMascot } from './components/TobiraMotion';
 import { installProfileStatsProvider } from './features/profile/profileStats';
 import { initializeAdMob } from './utils/adService';
 
@@ -23,6 +24,16 @@ import { isNativeApp, getAppPlatform } from './native/platform';
 installChunkRecovery();
 // 端末スペックを判定して <html data-perf> を付ける（波紋・見出しの動きより先に）
 installDevicePerf();
+// ホームのとびら君（歩く動画）を、タイトル画面を見ている間に先読みして、ホームを開いたらすぐ出す
+if (typeof window !== 'undefined') {
+  const warm = () => {
+    const idle = (window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number }).requestIdleCallback;
+    if (idle) idle(warmHomeMascot, { timeout: 4000 });
+    else window.setTimeout(warmHomeMascot, 1500);
+  };
+  if (document.readyState === 'complete') warm();
+  else window.addEventListener('load', warm, { once: true });
+}
 installRipple();
 // 公開プロフィールに載せる記録（連続日数・解いた数・見た目）を集める口を差し込む（2026-10-26）
 installProfileStatsProvider();

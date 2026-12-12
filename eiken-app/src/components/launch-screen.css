@@ -401,7 +401,8 @@ html[data-perf=lite] .launch-copy em::after, html[data-perf=lite] .launch-start:
   position: absolute;
   inset: 0;
 }
-.launch-box .launch-tobira-cutout.is-held :is(.alpha-cinematic-video, .alpha-cinematic-canvas) { visibility: hidden; }
+/* 動画が終わったら、最後のコマをそのまま見せ続ける（静止画へは差し替えない）。
+   静止画の代役は、動画が再生されなかった端末だけ（.launch-cinematic-idle） */
 @media (prefers-reduced-motion: no-preference) {
   .launch-cinematic-idle[data-visible=true] .launch-idle-actor { animation: launch-idle-breathe 4.8s ease-in-out infinite; }
   .launch-cinematic-idle[data-visible=true] .launch-idle-blink { animation: launch-idle-blink 8s linear infinite; }
@@ -413,8 +414,9 @@ html[data-perf=lite] .launch-copy em::after, html[data-perf=lite] .launch-start:
 .launch-box .cinematic-skip.alpha-cinematic-skip {
   font-size: 12px;
   min-height: 44px;
-  bottom: -2%;
-  right: -12%;
+  bottom: 4%;
+  right: 0;
+  pointer-events: auto;
 }
 .launch-box .cinematic-clip.alpha-cinematic,
 .launch-box .cinematic-clip.alpha-cinematic video,

@@ -54,7 +54,31 @@ describe('2026-11-15 モンスト風OPムービー（②横/③縦）＋ ①高�
     }
   });
 
-  it('タイトル画面はOPをタップでスキップでき、とびら君切り抜き演出には専用スキップボタンを出さない', () => {
+  it('タイトル専用素材は対戦と分離され、動画と待機モーションの両方で同じ着地フレームを使う', () => {
+    const launch = readFileSync('src/components/LaunchScreen.tsx', 'utf8');
+    const css = readFileSync('src/components/launch-screen.css', 'utf8');
+    for (const filename of ['title_tobira.webm', 'title_tobira-sbs.mp4', 'title_tobira-poster.webp', 'title_tobira-landed.webp', 'title_tobira-blink.webp']) {
+      expect(launch).toContain(`/cinematics/${filename}`);
+      const file = resolve('public/cinematics', filename);
+      expect(statSync(file).size).toBeLessThan(1_000_000);
+      if (filename.endsWith('.webp')) continue;
+      const info = probe(file);
+      if (!info) continue;
+      expect(info.streams.map((s: { codec_type: string }) => s.codec_type)).toEqual(['video']);
+      expect([info.streams[0].width, info.streams[0].height]).toEqual([420, filename.endsWith('.mp4') ? 1472 : 736]);
+      expect(Number(info.format.duration)).toBeCloseTo(124 / 24, 2);
+    }
+    // 2026-12-09: 動画が終わっても写真（静止画）へ差し替えず、最後のコマをそのまま見せ続ける。
+    // 静止画プレートは「動画が再生されなかった端末（動きを減らす設定など）」だけの代役。
+    const clipSrc = readFileSync('src/components/AlphaCinematicClip.tsx', 'utf8');
+    expect(launch).toContain('keepLastFrame');
+    expect(launch).not.toMatch(/\n\s+hold\n/);
+    expect(launch).toContain('clipPlayed === false');
+    expect(clipSrc).toContain('held && !keepLastFrame');
+    expect(css).not.toMatch(/is-held :is\(\.alpha-cinematic-video, \.alpha-cinematic-canvas\) \{ visibility: hidden/);
+  });
+
+  it('タイトル画面が「エンブレム → モンスト風OP（②横/③縦・タップスキップ可）→ タイトル画面で①切り抜き演出 → 待機」を備える', () => {
     const launch = readFileSync('src/components/LaunchScreen.tsx', 'utf8');
     expect(launch).toContain('(orientation: landscape) and (min-width: 768px)');
     expect(launch).toContain('FULLFRAME_CINEMATIC_MOVIES.titleOpLandscape');
@@ -62,14 +86,7 @@ describe('2026-11-15 モンスト風OPムービー（②横/③縦）＋ ①高�
     expect(launch).toContain('ALPHA_CINEMATIC_CLIPS.battleCountdown');
     expect(launch).toContain('data-launch-op');
     expect(launch).toContain('タップしてスキップ');
-    expect(launch).not.toContain('skippable');
     expect(launch).toContain('TitleBgmMuteButton');
-    for (const filename of ['title_tobira.webm', 'title_tobira-sbs.mp4', 'title_tobira-poster.webp', 'title_tobira-landed.webp', 'title_tobira-blink.webp']) {
-      expect(launch).toContain(`/cinematics/${filename}`);
-      const file = resolve('public/cinematics', filename);
-      expect(existsSync(file), filename).toBe(true);
-      expect(statSync(file).size, filename).toBeLessThan(1_000_000);
-    }
     for (const ext of ['webm', 'webp', 'png'] as const) {
       const f = resolve(`public/tobira-motion/walk.${ext}`);
       expect(existsSync(f), `walk.${ext}`).toBe(true);
@@ -84,6 +101,9 @@ describe('2026-11-15 モンスト風OPムービー（②横/③縦）＋ ①高�
     expect(bgmControl).toContain('audio.loop = false');
     expect(bgmControl).toContain('endedOnceRef');
     expect(bgmControl).toContain('audio.currentTime = 0');
+    // 一度鳴り始めたら巻き戻さない（OPをスキップしてタイトルへ移っても、BGMは途切れず・最初から鳴り直さない）
+    expect(bgmControl).toMatch(/if \(startedFromZeroRef\.current\) \{[\s\S]*?return 'started';/);
+    expect(bgmControl).not.toContain('audio.currentTime > 0.08');
 
     const bgmFile = resolve('public', '.' + TITLE_SCREEN_BGM_SRC);
     expect(existsSync(bgmFile)).toBe(true);

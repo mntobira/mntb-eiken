@@ -96,6 +96,11 @@ export interface AlphaCinematicClipProps {
   playbackRate?: number;
   /** 最後のフレームを保持して親の静止画プレートへシームレスに引き継ぐ */
   hold?: boolean;
+  /**
+   * 動画の最後のコマをそのまま見せ続ける（静止画プレートへ差し替えない）。
+   * スキップ・アプリが裏に回ったときも、最後のコマまで飛んでから止める。
+   */
+  keepLastFrame?: boolean;
   eager?: boolean;
   /** スキップボタンを表示するか */
   skippable?: boolean;
@@ -105,7 +110,8 @@ export interface AlphaCinematicClipProps {
   fadeOutBeforeEndMs?: number;
   watchdogMs?: number;
   onActiveChange?: (active: boolean) => void;
-  onComplete?: () => void;
+  /** played: 実際に映像が再生されたか（低速回線・動き軽減などで再生されなかった場合は false） */
+  onComplete?: (played: boolean) => void;
 }
 
 export function AlphaCinematicClip(props: AlphaCinematicClipProps) {
@@ -119,6 +125,7 @@ function AlphaPlayback({
   startAtSec = 0,
   playbackRate = 1,
   hold = false,
+  keepLastFrame = false,
   eager = false,
   skippable = false,
   skipLabel = '演出をスキップ',
@@ -143,18 +150,47 @@ function AlphaPlayback({
   const [held, setHeld] = useState(false);
   const [fadingOut, setFadingOut] = useState(false);
 
-  const finish = (fromSkip = false) => {
+  const drawRef = useRef<(force?: boolean) => void>(() => {});
+  const seekingToEnd = useRef(false);
+
+  const finish = (fromSkip = false, natural = false) => {
     if (done.current) return;
+    const el = videoRef.current;
+    if (keepLastFrame && !natural && el && (started.current || fromSkip)) {
+      // 途中で止めるときは、最後のコマまで飛んでから止める（途中のポーズで固まらないように）
+      if (seekingToEnd.current) return;
+      seekingToEnd.current = true;
+      let settled = false;
+      const land = () => {
+        if (settled) return;
+        settled = true;
+        el.removeEventListener('seeked', land);
+        drawRef.current(true);
+        finish(fromSkip, true);
+      };
+      el.pause();
+      el.addEventListener('seeked', land);
+      window.setTimeout(land, 500);
+      try {
+        const dur = Number.isFinite(el.duration) && el.duration > 0 ? el.duration : clip.durationSec;
+        el.currentTime = Math.max(0, dur - 0.02);
+      } catch {
+        land();
+      }
+      return;
+    }
     done.current = true;
     videoRef.current?.pause();
-    if (hold && (started.current || fromSkip)) {
+    if (keepLastFrame) drawRef.current(true);
+    const played = started.current;
+    if ((hold || keepLastFrame) && (started.current || fromSkip)) {
       setHeld(true);
     } else {
       setStopped(true);
     }
     setPlaying(false);
     callbacks.current.onActiveChange?.(false);
-    callbacks.current.onComplete?.();
+    callbacks.current.onComplete?.(played || fromSkip);
   };
 
   useEffect(() => {
@@ -248,17 +284,15 @@ function AlphaPlayback({
     const vfcVideo = video as VideoWithVFC;
     const hasVfc = typeof vfcVideo.requestVideoFrameCallback === 'function';
 
-    const drawCurrentFrame = () => {
+    const drawCurrentFrame = (force = false) => {
       if (!active) return;
-      if (video.readyState >= 2 && !video.paused && !video.ended) {
+      if (video.readyState >= 2 && (force || (!video.paused && !video.ended))) {
         sctx.clearRect(0, 0, w, h * 2);
         sctx.drawImage(video, 0, 0, w, h * 2);
         const top = sctx.getImageData(0, 0, w, h);
         const bot = sctx.getImageData(0, h, w, h);
         const td = top.data;
         const bd = bot.data;
-        // H.264 4:2:0 量子化による極微細な黒ノイズ（a < 8）と最大不透明付近（a > 248）をスナップし、
-        // 回転中の輪郭エッジをシャープなストレートRGB合成として描画する
         for (let i = 0, len = td.length; i < len; i += 4) {
           const rawA = bd[i];
           const a = rawA < 8 ? 0 : rawA > 248 ? 255 : rawA;
@@ -288,6 +322,7 @@ function AlphaPlayback({
       }
     };
 
+    drawRef.current = drawCurrentFrame;
     drawCurrentFrame();
     scheduleNext();
     return () => {
@@ -304,6 +339,7 @@ function AlphaPlayback({
     'alpha-cinematic',
     playing ? 'is-playing' : '',
     held ? 'is-held' : '',
+    held && keepLastFrame ? 'is-kept' : '',
     fadingOut ? 'is-fading-out' : '',
     className,
   ].filter(Boolean).join(' ');
@@ -333,7 +369,7 @@ function AlphaPlayback({
           setPlaying(true);
           callbacks.current.onActiveChange?.(true);
         }}
-        onEnded={() => finish(false)}
+        onEnded={() => finish(false, true)}
         onError={() => finish(false)}
       />
       {useCanvas && (
@@ -345,7 +381,7 @@ function AlphaPlayback({
           aria-hidden="true"
         />
       )}
-      {held && (
+      {held && !keepLastFrame && (
         <img className="alpha-cinematic-endplate" src={clip.endPlate} alt="" width={clip.width} height={clip.height} draggable={false} aria-hidden="true" />
       )}
       {skippable && playing && !held && (
