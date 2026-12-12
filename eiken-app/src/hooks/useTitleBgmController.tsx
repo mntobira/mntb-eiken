@@ -211,14 +211,13 @@ export function useTitleBgmController({ appState, hasEntered, deferPlayback = fa
     }
   };
 
-  // ホームへ戻る時と対戦タブを離れる時に「誕生」を先頭から聴けるようにする。
+  // ホームへ戻る時に「誕生」を先頭から聴けるようにする。
   // 画面滞在中の render では再実行せず、通常の BGM 設定・操作/入場ゲートは再生 effect に委ねる。
   useEffect(() => {
     const previous = previousAppStateRef.current;
     previousAppStateRef.current = appState;
     const enteredHome = appState === 'home' && previous !== 'home';
-    const leftBattle = previous === 'battle' && appState !== 'battle';
-    if (!enteredHome && !leftBattle) return;
+    if (!enteredHome) return;
     resetBgmFade();
     setIsBgmFadedOut(false);
     const audio = audioRef.current;

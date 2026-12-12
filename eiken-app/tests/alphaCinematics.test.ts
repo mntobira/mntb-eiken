@@ -129,8 +129,8 @@ describe('2026-11-15 モンスト風OPムービー（②横/③縦）＋ ①高�
   it('homeへの状態遷移時だけ誕生を先頭へ戻し、OFFなど通常の再生ゲートを維持する', () => {
     const hook = readFileSync('src/hooks/useTitleBgmController.tsx', 'utf8');
     expect(hook).toContain("const enteredHome = appState === 'home' && previous !== 'home'");
-    expect(hook).toContain("const leftBattle = previous === 'battle' && appState !== 'battle'");
-    expect(hook).toContain('if (!enteredHome && !leftBattle) return');
+    expect(hook).toContain('if (!enteredHome) return');
+    expect(hook).not.toContain('leftBattle');
     expect(hook).toContain('audio.currentTime = 0');
     expect(hook).toContain('resetBgmFade();');
     expect(hook).toContain('setIsBgmFadedOut(false)');
@@ -144,6 +144,15 @@ describe('2026-11-15 モンスト風OPムービー（②横/③縦）＋ ①高�
     expect(launch).not.toContain('phase !== \'intro\'');
     expect(css).toContain('.launch-stage[data-phase=intro] .launch-arrival { opacity: 0; }');
     expect(css).not.toContain('.launch-stage[data-phase=intro] .launch-scene { opacity: 0; }');
+  });
+
+  it('タイトルのロゴ・コピー・チップ・操作を下から順番に出さず、一緒に表示する', () => {
+    const css = readFileSync('src/components/launch-screen.css', 'utf8');
+    expect(css).not.toContain('launch-rise');
+    expect(css).not.toContain('launch-marker');
+    expect(css).not.toContain('.launch-chips li:nth-child(1) { animation-delay:');
+    expect(css).not.toContain('.launch-actions { animation:');
+    expect(css).toContain('.launch-screen { animation: launch-title-in .8s ease both; }');
   });
 
   it('対戦カウントダウン（3・2・1・START!）とガチャ確定演出（GachaReveal / RewardVideo）に統合されている', () => {

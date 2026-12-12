@@ -210,11 +210,7 @@
 }
 html[data-perf=lite] .launch-sparkles > i, html[data-perf=lite] .launch-arrival.is-idle .launch-gait { animation: none; }
 
-/* F6（2026-11-04）タイトル画面の演出（ボタン・文字の位置は変えない。transform / opacity だけ）
- *   ・ロゴ → 主コピー → チップ → はじめる の順に、少しずつふわっと出る
- *   ・「これ1本」にマーカーが引かれる
- *   ・「はじめる」に光がときどき走る
- *   戻すとき：このかたまりを消す。 */
+/* タイトル画面は全要素を同時に表示し、開始ボタンの光だけを控えめに残す。 */
 .launch-copy em { position: relative; z-index: 0; }
 .launch-copy em::after { content: ''; position: absolute; z-index: -1; left: -2%; right: -2%; bottom: .06em; height: .34em; border-radius: 4px;
   background: #f6d48a; opacity: .7; transform-origin: 0 50%; }
@@ -222,21 +218,10 @@ html[data-perf=lite] .launch-sparkles > i, html[data-perf=lite] .launch-arrival.
 .launch-start::after { content: ''; position: absolute; z-index: 1; top: 0; bottom: 0; left: 0; width: 40%; pointer-events: none;
   background: linear-gradient(100deg, transparent 0%, #ffffff66 50%, transparent 100%); transform: translateX(-160%) skewX(-18deg); opacity: 0; }
 @media (prefers-reduced-motion: no-preference) {
-  .launch-brand { animation: launch-rise .6s cubic-bezier(.2,.8,.2,1) .05s both; }
-  .launch-copy { animation: launch-rise .6s cubic-bezier(.2,.8,.2,1) .25s both; }
-  .launch-copy em::after { animation: launch-marker .5s ease-out 1.1s both; }
-  .launch-chips li { animation: launch-rise .5s cubic-bezier(.2,.8,.2,1) both; }
-  .launch-chips li:nth-child(1) { animation-delay: .45s; }
-  .launch-chips li:nth-child(2) { animation-delay: .55s; }
-  .launch-chips li:nth-child(3) { animation-delay: .65s; }
-  .launch-actions { animation: launch-rise .6s cubic-bezier(.2,.8,.2,1) .7s both; }
   .launch-start::after { animation: launch-shine 4.2s ease-in-out 2.2s infinite; }
-  @keyframes launch-rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
-  @keyframes launch-marker { from { transform: scaleX(0); } to { transform: scaleX(1); } }
   @keyframes launch-shine { 0% { transform: translateX(-160%) skewX(-18deg); opacity: 0; } 8% { opacity: 1; } 30%, 100% { transform: translateX(320%) skewX(-18deg); opacity: 0; } }
 }
-html[data-perf=lite] :is(.launch-brand, .launch-copy, .launch-chips li, .launch-actions) { animation: none; }
-html[data-perf=lite] .launch-copy em::after, html[data-perf=lite] .launch-start::after { animation: none; }
+html[data-perf=lite] .launch-start::after { animation: none; }
 
 /* ===== 2026-11-15 モンスト風フル画面OPムービー（②横/③縦）＋ ①高精度切り抜きとびら君登場演出 ＋ タイトルBGMミュート切替 ===== */
 .launch-bgm-toggle {
@@ -564,5 +549,4 @@ html[data-perf=lite] .launch-copy em::after, html[data-perf=lite] .launch-start:
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-
 
