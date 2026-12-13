@@ -126,15 +126,16 @@ describe('2026-11-15 モンスト風OPムービー（②横/③縦）＋ ①高�
     expect(launch).not.toContain('1級は準備中');
   });
 
-  it('homeへの状態遷移時だけ誕生を先頭へ戻し、OFFなど通常の再生ゲートを維持する', () => {
+  it('ホームを含む状態遷移では誕生を巻き戻さず、起動時と通常の再生ゲートを維持する', () => {
     const hook = readFileSync('src/hooks/useTitleBgmController.tsx', 'utf8');
-    expect(hook).toContain("const enteredHome = appState === 'home' && previous !== 'home'");
-    expect(hook).toContain('if (!enteredHome) return');
-    expect(hook).not.toContain('leftBattle');
-    expect(hook).toContain('audio.currentTime = 0');
+    const app = readFileSync('src/App.tsx', 'utf8');
+    expect(app).toContain('/tanjou.mp3');
+    expect(hook).not.toContain('previousAppStateRef');
+    expect(hook).not.toMatch(/audio\.currentTime\s*=\s*0/);
+    expect(hook).toContain('const shouldPlay = hasEntered && !deferPlayback && isBgmEnabled');
+    expect(hook).toContain('hasInteracted && !BGM_SILENT_STATES.includes(appState)');
     expect(hook).toContain('resetBgmFade();');
     expect(hook).toContain('setIsBgmFadedOut(false)');
-    expect(hook).toContain('hasInteracted && !BGM_SILENT_STATES.includes(appState)');
   });
 
   it('タイトル背景は扉くんの登場動画完了を待たず、リスニングと同じく先に表示する', () => {
