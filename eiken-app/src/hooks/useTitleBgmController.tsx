@@ -184,7 +184,6 @@ export function useTitleBgmController({ appState, hasEntered, deferPlayback = fa
   */
   const bgmPlayedMsRef = useRef(0);
   const bgmPlaySinceRef = useRef<number | null>(null);
-  const previousAppStateRef = useRef(appState);
 
   /** 現在までに「実際に鳴っていた」合計ミリ秒。 */
   const bgmElapsedMs = () => {
@@ -210,20 +209,6 @@ export function useTitleBgmController({ appState, hasEntered, deferPlayback = fa
       bgmPlaySinceRef.current = null;
     }
   };
-
-  // ホームへ戻る時に「誕生」を先頭から聴けるようにする。
-  // 画面滞在中の render では再実行せず、通常の BGM 設定・操作/入場ゲートは再生 effect に委ねる。
-  useEffect(() => {
-    const previous = previousAppStateRef.current;
-    previousAppStateRef.current = appState;
-    const enteredHome = appState === 'home' && previous !== 'home';
-    if (!enteredHome) return;
-    resetBgmFade();
-    setIsBgmFadedOut(false);
-    const audio = audioRef.current;
-    if (!audio) return;
-    try { audio.currentTime = 0; } catch { /* ignore before metadata */ }
-  }, [appState]);
 
   useEffect(() => {
     const handleInteraction = () => {
